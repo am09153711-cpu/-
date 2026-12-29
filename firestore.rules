@@ -1,0 +1,581 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             data.publicProfile is bool &&
+             data.followersCount is int && data.followersCount >= 0 &&
+             data.followingCount is int && data.followingCount >= 0 &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideoPost(data) {
+      return data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60 &&
+             data.creatorHandle is string && data.creatorHandle.size() >= 1 && data.creatorHandle.size() <= 40 &&
+             (!('creatorAvatarUrl' in data) || (data.creatorAvatarUrl is string && data.creatorAvatarUrl.size() <= 500)) &&
+             data.caption is string && data.caption.size() <= 300 &&
+             data.hashtags is list && data.hashtags.size() <= 10 &&
+             (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
+             data.videoUri is string && data.videoUri.size() >= 1 && data.videoUri.size() <= 1000 &&
+             (!('thumbnailData' in data) || (data.thumbnailData is string && data.thumbnailData.size() <= 120000)) &&
+             data.filterId is string && data.filterId.size() >= 1 && data.filterId.size() <= 40 &&
+             data.playbackSpeed is number && data.playbackSpeed >= 0.25 && data.playbackSpeed <= 4.0 &&
+             data.rotationDegrees is int && data.rotationDegrees >= 0 && data.rotationDegrees <= 270 &&
+             (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 80)) &&
+             (!('overlayText' in data) || (data.overlayText is string && data.overlayText.size() <= 120)) &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 600000 &&
+             data.visibility in ['PUBLIC', 'PRIVATE'] &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.sharesCount is int && data.sharesCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidComment(data, videoId) {
+      return data.videoId is string && data.videoId == videoId &&
+             data.videoCreatorId is string && data.videoCreatorId.size() >= 1 && data.videoCreatorId.size() <= 128 &&
+             data.videoVisibility in ['PUBLIC', 'PRIVATE'] &&
+             data.authorId is string && data.authorId == request.auth.uid &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 500)) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLiveStream(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+             data.hostHandle is string && data.hostHandle.size() >= 1 && data.hostHandle.size() <= 40 &&
+             (!('hostAvatarUrl' in data) || (data.hostAvatarUrl is string && data.hostAvatarUrl.size() <= 500)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
+             data.status in ['LIVE', 'ENDED'] &&
+             (!('streamUrl' in data) || (data.streamUrl is string && data.streamUrl.size() <= 1000)) &&
+             (!('previewFrameData' in data) || (data.previewFrameData is string && data.previewFrameData.size() <= 120000)) &&
+             (!('pinnedMessage' in data) || (data.pinnedMessage is string && data.pinnedMessage.size() <= 200)) &&
+             data.micMuted is bool &&
+             data.viewersCount is int && data.viewersCount >= 0 &&
+             data.heartsCount is int && data.heartsCount >= 0 &&
+             data.messagesCount is int && data.messagesCount >= 0 &&
+             (!('lastReactionEmoji' in data) || (data.lastReactionEmoji is string && data.lastReactionEmoji.size() <= 16)) &&
+             data.lastReactionSeq is int && data.lastReactionSeq >= 0 &&
+             isValidTimestamp(data.startedAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('endedAt' in data) || isValidTimestamp(data.endedAt));
+    }
+
+    function isValidLiveMessage(data, streamId) {
+      return data.streamId is string && data.streamId == streamId &&
+             data.streamHostId is string && data.streamHostId.size() >= 1 && data.streamHostId.size() <= 128 &&
+             data.streamStatus in ['LIVE', 'ENDED'] &&
+             data.authorId is string && data.authorId == request.auth.uid &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 500)) &&
+             data.hostBadge is bool &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || existing().publicProfile == true);
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.publicProfile == true);
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'handle', 'publicProfile',
+                         'followersCount', 'followingCount', 'likesCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'handle', 'bio', 'avatarUrl', 'publicProfile',
+                         'followersCount', 'followingCount', 'likesCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner edits own profile or followingCount/likesCount
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'handle', 'bio', 'avatarUrl', 'publicProfile',
+                            'followingCount', 'likesCount', 'updatedAt'
+                          ])) ||
+                         // Action 2: Follow counter increment bound atomically to /users/{auth.uid}/following/{userId}
+                         (request.auth.uid != userId &&
+                          incoming().followersCount == existing().followersCount + 1 &&
+                          !exists(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(userId)) &&
+                          existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(userId)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt'])) ||
+                         // Action 3: Follow counter decrement bound atomically to unfollow delete
+                         (request.auth.uid != userId &&
+                          incoming().followersCount == existing().followersCount - 1 &&
+                          exists(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(userId)) &&
+                          !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(userId)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']))
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/following/{targetUserId} ---
+      match /following/{targetUserId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId) &&
+                         userId != targetUserId &&
+                         incoming().keys().hasAll(['targetUserId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['targetUserId', 'targetDisplayName', 'targetHandle', 'createdAt']) &&
+                         incoming().targetUserId == targetUserId &&
+                         (!('targetDisplayName' in incoming()) || (incoming().targetDisplayName is string && incoming().targetDisplayName.size() <= 60)) &&
+                         (!('targetHandle' in incoming()) || (incoming().targetHandle is string && incoming().targetHandle.size() <= 40)) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/users/$(targetUserId));
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+      }
+
+      // --- Subcollection: /users/{userId}/likedVideos/{videoId} ---
+      match /likedVideos/{videoId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(videoId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(videoId) &&
+                         incoming().keys().hasAll(['userId', 'videoId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'videoId', 'createdAt']) &&
+                         incoming().userId == userId &&
+                         incoming().videoId == videoId &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId));
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(videoId);
+      }
+
+      // --- Subcollection: /users/{userId}/savedVideos/{videoId} ---
+      match /savedVideos/{videoId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(videoId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(videoId) &&
+                         incoming().keys().hasAll(['userId', 'videoId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'videoId', 'createdAt']) &&
+                         incoming().userId == userId &&
+                         incoming().videoId == videoId &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId));
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(videoId);
+      }
+
+      // --- Subcollection: /users/{userId}/blockedUsers/{targetUserId} ---
+      match /blockedUsers/{targetUserId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId) &&
+                         userId != targetUserId &&
+                         incoming().keys().hasAll(['userId', 'targetUserId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'targetUserId', 'targetDisplayName', 'createdAt']) &&
+                         incoming().userId == userId &&
+                         incoming().targetUserId == targetUserId &&
+                         (!('targetDisplayName' in incoming()) || (incoming().targetDisplayName is string && incoming().targetDisplayName.size() <= 60)) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+      }
+
+      // --- Subcollection: /users/{userId}/notifications/{notificationId} ---
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(notificationId) &&
+                         request.auth.uid != userId &&
+                         incoming().keys().hasAll(['recipientId', 'actorId', 'actorName', 'type', 'readState', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'recipientId', 'actorId', 'actorName', 'actorAvatarUrl',
+                           'type', 'targetId', 'previewText', 'readState', 'createdAt'
+                         ]) &&
+                         incoming().recipientId == userId &&
+                         incoming().actorId == request.auth.uid &&
+                         incoming().actorName is string && incoming().actorName.size() >= 1 && incoming().actorName.size() <= 60 &&
+                         (!('actorAvatarUrl' in incoming()) || (incoming().actorAvatarUrl is string && incoming().actorAvatarUrl.size() <= 500)) &&
+                         incoming().type in ['LIKE', 'COMMENT', 'FOLLOW', 'MESSAGE', 'LIVE'] &&
+                         (!('targetId' in incoming()) || (incoming().targetId is string && incoming().targetId.size() <= 128)) &&
+                         (!('previewText' in incoming()) || (incoming().previewText is string && incoming().previewText.size() <= 160)) &&
+                         incoming().readState == false &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(notificationId) &&
+                         incoming().readState == true &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['readState']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(notificationId);
+      }
+    }
+
+    // --- Collection: /videos/{videoId} ---
+    match /videos/{videoId} {
+      allow get: if isSignedIn() && isValidId(videoId) &&
+                    (existing().visibility == 'PUBLIC' || existing().creatorId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'PUBLIC' || resource.data.creatorId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(videoId) &&
+                       incoming().creatorId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'creatorId', 'creatorName', 'creatorHandle', 'caption', 'hashtags',
+                         'category', 'videoUri', 'filterId', 'playbackSpeed', 'rotationDegrees',
+                         'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'creatorId', 'creatorName', 'creatorHandle', 'creatorAvatarUrl', 'caption',
+                         'hashtags', 'category', 'videoUri', 'thumbnailData', 'filterId',
+                         'playbackSpeed', 'rotationDegrees', 'musicTitle', 'overlayText',
+                         'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().sharesCount == 0 &&
+                       isValidVideoPost(incoming());
+
+      allow update: if isSignedIn() && isValidId(videoId) &&
+                       isValidVideoPost(incoming()) &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Creator updates metadata
+                         (existing().creatorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'caption', 'hashtags', 'category', 'visibility', 'updatedAt'
+                          ])) ||
+                         // Action 2: Like increment atomically bound to /videos/{videoId}/likes/{uid}
+                         (incoming().likesCount == existing().likesCount + 1 &&
+                          !exists(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)) &&
+                          existsAfter(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])) ||
+                         // Action 3: Like decrement atomically bound to unlike delete
+                         (incoming().likesCount == existing().likesCount - 1 &&
+                          exists(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)) &&
+                          !existsAfter(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])) ||
+                         // Action 4: Comment counter increment (allowed on public videos or creator's own video)
+                         ((existing().visibility == 'PUBLIC' || existing().creatorId == request.auth.uid) &&
+                          incoming().commentsCount == existing().commentsCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])) ||
+                         // Action 5: Share counter increment (allowed on public videos or creator's own video)
+                         ((existing().visibility == 'PUBLIC' || existing().creatorId == request.auth.uid) &&
+                          incoming().sharesCount == existing().sharesCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(videoId) && existing().creatorId == request.auth.uid;
+
+      // --- Subcollection: /videos/{videoId}/likes/{userId} ---
+      match /likes/{userId} {
+        allow get: if isOwner(userId) && isValidId(videoId) && isValidId(userId);
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+        allow create: if isOwner(userId) && isValidId(videoId) && isValidId(userId) &&
+                         incoming().keys().hasAll(['userId', 'videoId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'videoId', 'createdAt']) &&
+                         incoming().userId == userId &&
+                         incoming().videoId == videoId &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId));
+
+        allow delete: if isOwner(userId) && isValidId(videoId) && isValidId(userId);
+      }
+
+      // --- Subcollection: /videos/{videoId}/comments/{commentId} ---
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+                      (existing().videoVisibility == 'PUBLIC' ||
+                       existing().authorId == request.auth.uid ||
+                       existing().videoCreatorId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       (resource.data.videoVisibility == 'PUBLIC' ||
+                        resource.data.authorId == request.auth.uid ||
+                        resource.data.videoCreatorId == request.auth.uid);
+
+        allow create: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+                         incoming().keys().hasAll([
+                           'videoId', 'videoCreatorId', 'videoVisibility',
+                           'authorId', 'authorName', 'text', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'videoId', 'videoCreatorId', 'videoVisibility',
+                           'authorId', 'authorName', 'authorAvatarUrl', 'text', 'createdAt'
+                         ]) &&
+                         isValidComment(incoming(), videoId) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.visibility == incoming().videoVisibility &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.creatorId == incoming().videoCreatorId &&
+                         (incoming().videoVisibility == 'PUBLIC' || incoming().videoCreatorId == request.auth.uid);
+
+        allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+                         (existing().authorId == request.auth.uid ||
+                          existing().videoCreatorId == request.auth.uid);
+      }
+    }
+
+    // --- Collection: /liveStreams/{streamId} ---
+    match /liveStreams/{streamId} {
+      allow get: if isSignedIn() && isValidId(streamId) &&
+                    (existing().status == 'LIVE' || existing().hostId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'LIVE' || resource.data.hostId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(streamId) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'LIVE' &&
+                       incoming().viewersCount == 0 &&
+                       incoming().heartsCount == 0 &&
+                       incoming().messagesCount == 0 &&
+                       incoming().lastReactionSeq == 0 &&
+                       !('endedAt' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'hostId', 'hostName', 'hostHandle', 'title', 'category', 'status',
+                         'micMuted', 'viewersCount', 'heartsCount', 'messagesCount',
+                         'lastReactionSeq', 'startedAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostId', 'hostName', 'hostHandle', 'hostAvatarUrl', 'title', 'category',
+                         'status', 'streamUrl', 'previewFrameData', 'pinnedMessage', 'micMuted',
+                         'viewersCount', 'heartsCount', 'messagesCount', 'lastReactionEmoji',
+                         'lastReactionSeq', 'startedAt', 'updatedAt', 'endedAt'
+                       ]) &&
+                       isValidLiveStream(incoming());
+
+      allow update: if isSignedIn() && isValidId(streamId) &&
+                       existing().status == 'LIVE' &&
+                       isValidLiveStream(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().startedAt == existing().startedAt && (
+                         // Action 1: Host updates live metadata, preview frame, mic state, or pinned message
+                         (existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'category', 'streamUrl', 'previewFrameData',
+                            'pinnedMessage', 'micMuted', 'updatedAt'
+                          ])) ||
+                         // Action 2: Host terminates broadcast (terminal state lock)
+                         (existing().hostId == request.auth.uid &&
+                          incoming().status == 'ENDED' &&
+                          'endedAt' in incoming() &&
+                          isValidTimestamp(incoming().endedAt) &&
+                          incoming().viewersCount == 0 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'endedAt', 'viewersCount', 'updatedAt'
+                          ])) ||
+                         // Action 3: Viewer joins atomically bound to /liveStreams/{streamId}/viewers/{uid}
+                         (incoming().viewersCount == existing().viewersCount + 1 &&
+                          !exists(/databases/$(database)/documents/liveStreams/$(streamId)/viewers/$(request.auth.uid)) &&
+                          existsAfter(/databases/$(database)/documents/liveStreams/$(streamId)/viewers/$(request.auth.uid)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['viewersCount', 'updatedAt'])) ||
+                         // Action 4: Viewer leaves atomically bound to viewer doc deletion
+                         (incoming().viewersCount == existing().viewersCount - 1 &&
+                          exists(/databases/$(database)/documents/liveStreams/$(streamId)/viewers/$(request.auth.uid)) &&
+                          !existsAfter(/databases/$(database)/documents/liveStreams/$(streamId)/viewers/$(request.auth.uid)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['viewersCount', 'updatedAt'])) ||
+                         // Action 5: Real-time reaction burst
+                         (incoming().heartsCount == existing().heartsCount + 1 &&
+                          incoming().lastReactionSeq == existing().lastReactionSeq + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'heartsCount', 'lastReactionEmoji', 'lastReactionSeq', 'updatedAt'
+                          ])) ||
+                         // Action 6: Chat message counter increment
+                         (incoming().messagesCount == existing().messagesCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'messagesCount', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(streamId) && existing().hostId == request.auth.uid;
+
+      // --- Subcollection: /liveStreams/{streamId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(messageId) &&
+                      (existing().streamStatus == 'LIVE' ||
+                       existing().streamHostId == request.auth.uid ||
+                       existing().authorId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       (resource.data.streamStatus == 'LIVE' ||
+                        resource.data.streamHostId == request.auth.uid ||
+                        resource.data.authorId == request.auth.uid);
+
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'streamId', 'streamHostId', 'streamStatus', 'authorId',
+                           'authorName', 'hostBadge', 'text', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'streamId', 'streamHostId', 'streamStatus', 'authorId',
+                           'authorName', 'authorAvatarUrl', 'hostBadge', 'text', 'createdAt'
+                         ]) &&
+                         isValidLiveMessage(incoming(), streamId) &&
+                         exists(/databases/$(database)/documents/liveStreams/$(streamId)) &&
+                         get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'LIVE' &&
+                         get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == incoming().streamStatus &&
+                         get(/databases/$(database)/documents/liveStreams/$(streamId)).data.hostId == incoming().streamHostId &&
+                         incoming().hostBadge == (request.auth.uid == incoming().streamHostId);
+
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(messageId) &&
+                         (existing().authorId == request.auth.uid ||
+                          existing().streamHostId == request.auth.uid);
+      }
+
+      // --- Subcollection: /liveStreams/{streamId}/viewers/{userId} ---
+      match /viewers/{userId} {
+        allow get: if isOwner(userId) && isValidId(streamId) && isValidId(userId);
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+        allow create: if isOwner(userId) && isValidId(streamId) && isValidId(userId) &&
+                         incoming().keys().hasAll(['streamId', 'userId', 'displayName', 'joinedAt']) &&
+                         incoming().keys().hasOnly(['streamId', 'userId', 'displayName', 'joinedAt']) &&
+                         incoming().streamId == streamId &&
+                         incoming().userId == userId &&
+                         incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
+                         isValidTimestamp(incoming().joinedAt) &&
+                         exists(/databases/$(database)/documents/liveStreams/$(streamId)) &&
+                         get(/databases/$(database)/documents/liveStreams/$(streamId)).data.status == 'LIVE';
+
+        allow delete: if isOwner(userId) && isValidId(streamId) && isValidId(userId);
+      }
+    }
+
+    // --- Collection: /conversations/{conversationId} ---
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) &&
+                    (request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.participantIds);
+
+      allow create: if isSignedIn() && isValidId(conversationId) &&
+                       incoming().keys().hasAll([
+                         'participantIds', 'participantNames', 'lastMessageText',
+                         'lastMessageSenderId', 'lastMessageAt', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'participantIds', 'participantNames', 'participantAvatars',
+                         'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'createdAt'
+                       ]) &&
+                       incoming().participantIds is list &&
+                       incoming().participantIds.size() == 2 &&
+                       incoming().participantIds[0] is string &&
+                       incoming().participantIds[1] is string &&
+                       incoming().participantIds[0] != incoming().participantIds[1] &&
+                       (request.auth.uid in incoming().participantIds) &&
+                       incoming().participantNames is map &&
+                       (!('participantAvatars' in incoming()) || incoming().participantAvatars is map) &&
+                       incoming().lastMessageText is string && incoming().lastMessageText.size() <= 300 &&
+                       incoming().lastMessageSenderId == request.auth.uid &&
+                       isValidTimestamp(incoming().lastMessageAt) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow update: if isSignedIn() && isValidId(conversationId) &&
+                       (request.auth.uid in existing().participantIds) &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().lastMessageSenderId == request.auth.uid &&
+                       incoming().lastMessageText is string && incoming().lastMessageText.size() <= 300 &&
+                       isValidTimestamp(incoming().lastMessageAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'lastMessageText', 'lastMessageSenderId', 'lastMessageAt',
+                         'participantNames', 'participantAvatars'
+                       ]);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+                      (request.auth.uid in existing().participantIds);
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in resource.data.participantIds);
+
+        allow create: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'conversationId', 'participantIds', 'senderId', 'senderName', 'text', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'conversationId', 'participantIds', 'senderId', 'senderName', 'text', 'createdAt'
+                         ]) &&
+                         incoming().conversationId == conversationId &&
+                         incoming().participantIds is list &&
+                         incoming().participantIds.size() == 2 &&
+                         (request.auth.uid in incoming().participantIds) &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 60 &&
+                         incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 500 &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                         get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds == incoming().participantIds;
+
+        allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+                         existing().senderId == request.auth.uid;
+      }
+    }
+
+    // --- Collection: /reports/{reportId} ---
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.reporterId == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt']) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().targetType in ['VIDEO', 'USER', 'LIVE'] &&
+                       incoming().targetId is string && incoming().targetId.size() >= 1 && incoming().targetId.size() <= 128 &&
+                       incoming().reason is string && incoming().reason.size() >= 1 && incoming().reason.size() <= 200 &&
+                       (!('details' in incoming()) || (incoming().details is string && incoming().details.size() <= 400)) &&
+                       incoming().status == 'OPEN' &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow update, delete: if false;
+    }
+  }
+}

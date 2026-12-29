@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">واي توك</string>
+    <string name="tagline">اصنع لحظتك بإبداع</string>
+    <string name="auth_subtitle">منصة الفيديوهات القصيرة والمونتاج الاحترافي بالذكاء الاصطناعي</string>
+    <string name="sign_in_google">المتابعة بحساب Google</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="nav_feed">الرئيسية</string>
+    <string name="nav_explore">استكشاف</string>
+    <string name="nav_studio">إنشاء</string>
+    <string name="nav_profile">ملفي</string>
+    <string name="tab_for_you">لك</string>
+    <string name="tab_following">أتابعه</string>
+    <string name="follow">متابعة</string>
+    <string name="following">تتابعه</string>
+    <string name="comments_title">التعليقات</string>
+    <string name="add_comment_hint">أضف تعليقاً جميلاً...</string>
+    <string name="send">إرسال</string>
+    <string name="studio_title">استوديو واي توك</string>
+    <string name="record_video">تصوير بالكاميرا</string>
+    <string name="pick_video">اختيار من المعرض</string>
+    <string name="export_and_publish">تصدير ونشر</string>
+    <string name="ai_suggest_btn">اقتراح وصف وهاشتاجات بالذكاء الاصطناعي</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="cancel">إلغاء</string>
+    <string name="save">حفظ</string>
+</resources>

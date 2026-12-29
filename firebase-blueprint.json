@@ -1,0 +1,510 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public creator profile for Nabd users without PII",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Creator display name"
+        },
+        "handle": {
+          "type": "string",
+          "description": "Unique-style creator handle"
+        },
+        "bio": {
+          "type": "string",
+          "description": "Creator bio"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL"
+        },
+        "publicProfile": {
+          "type": "boolean",
+          "description": "Whether profile is discoverable by other signed-in users"
+        },
+        "followersCount": {
+          "type": "integer",
+          "description": "Number of followers"
+        },
+        "followingCount": {
+          "type": "integer",
+          "description": "Number of followed creators"
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Total likes received"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "handle",
+        "publicProfile",
+        "followersCount",
+        "followingCount",
+        "likesCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FollowingRecord": {
+      "title": "FollowingRecord",
+      "description": "Record representing a follow relationship from userId to targetUserId",
+      "type": "object",
+      "properties": {
+        "targetUserId": {
+          "type": "string",
+          "description": "UID of the creator being followed"
+        },
+        "targetDisplayName": {
+          "type": "string",
+          "description": "Cached display name of target creator"
+        },
+        "targetHandle": {
+          "type": "string",
+          "description": "Cached handle of target creator"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": ["targetUserId", "createdAt"]
+    },
+    "UserLikedVideo": {
+      "title": "UserLikedVideo",
+      "description": "Per-user record of a liked video for profile liked tab",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "videoId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "videoId", "createdAt"]
+    },
+    "VideoPost": {
+      "title": "VideoPost",
+      "description": "Short video post with editing parameters and social counters",
+      "type": "object",
+      "properties": {
+        "creatorId": {
+          "type": "string"
+        },
+        "creatorName": {
+          "type": "string"
+        },
+        "creatorHandle": {
+          "type": "string"
+        },
+        "creatorAvatarUrl": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "hashtags": {
+          "type": "array"
+        },
+        "category": {
+          "type": "string"
+        },
+        "videoUri": {
+          "type": "string"
+        },
+        "thumbnailData": {
+          "type": "string"
+        },
+        "filterId": {
+          "type": "string"
+        },
+        "playbackSpeed": {
+          "type": "number"
+        },
+        "rotationDegrees": {
+          "type": "integer"
+        },
+        "musicTitle": {
+          "type": "string"
+        },
+        "overlayText": {
+          "type": "string"
+        },
+        "durationMs": {
+          "type": "integer"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"]
+        },
+        "likesCount": {
+          "type": "integer"
+        },
+        "commentsCount": {
+          "type": "integer"
+        },
+        "sharesCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "creatorId",
+        "creatorName",
+        "creatorHandle",
+        "caption",
+        "hashtags",
+        "category",
+        "videoUri",
+        "filterId",
+        "playbackSpeed",
+        "rotationDegrees",
+        "durationMs",
+        "visibility",
+        "likesCount",
+        "commentsCount",
+        "sharesCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoLike": {
+      "title": "VideoLike",
+      "description": "Per-video like record keyed by userId",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "videoId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "videoId", "createdAt"]
+    },
+    "VideoComment": {
+      "title": "VideoComment",
+      "description": "Comment on a short video post",
+      "type": "object",
+      "properties": {
+        "videoId": {
+          "type": "string"
+        },
+        "videoCreatorId": {
+          "type": "string"
+        },
+        "videoVisibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"]
+        },
+        "authorId": {
+          "type": "string"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "authorAvatarUrl": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "videoId",
+        "videoCreatorId",
+        "videoVisibility",
+        "authorId",
+        "authorName",
+        "text",
+        "createdAt"
+      ]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Real-time live broadcast room with camera preview sync, optional external stream URL, pinned message, and live counters",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostHandle": { "type": "string" },
+        "hostAvatarUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["LIVE", "ENDED"]
+        },
+        "streamUrl": { "type": "string" },
+        "previewFrameData": { "type": "string" },
+        "pinnedMessage": { "type": "string" },
+        "micMuted": { "type": "boolean" },
+        "viewersCount": { "type": "integer" },
+        "heartsCount": { "type": "integer" },
+        "messagesCount": { "type": "integer" },
+        "lastReactionEmoji": { "type": "string" },
+        "lastReactionSeq": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostId",
+        "hostName",
+        "hostHandle",
+        "title",
+        "category",
+        "status",
+        "micMuted",
+        "viewersCount",
+        "heartsCount",
+        "messagesCount",
+        "lastReactionSeq",
+        "startedAt",
+        "updatedAt"
+      ]
+    },
+    "LiveMessage": {
+      "title": "LiveMessage",
+      "description": "Real-time chat message inside a live broadcast room",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string" },
+        "streamHostId": { "type": "string" },
+        "streamStatus": {
+          "type": "string",
+          "enum": ["LIVE", "ENDED"]
+        },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "hostBadge": { "type": "boolean" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "streamId",
+        "streamHostId",
+        "streamStatus",
+        "authorId",
+        "authorName",
+        "hostBadge",
+        "text",
+        "createdAt"
+      ]
+    },
+    "LiveViewer": {
+      "title": "LiveViewer",
+      "description": "Presence marker for an active viewer inside a live broadcast room",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["streamId", "userId", "displayName", "joinedAt"]
+    },
+    "UserSavedVideo": {
+      "title": "UserSavedVideo",
+      "description": "Bookmarked video saved by userId",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "videoId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "videoId", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User blocked by userId so their content is hidden from feeds",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetDisplayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetUserId", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification for likes, comments, follows, direct messages, or live broadcasts",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorAvatarUrl": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["LIKE", "COMMENT", "FOLLOW", "MESSAGE", "LIVE"]
+        },
+        "targetId": { "type": "string" },
+        "previewText": { "type": "string" },
+        "readState": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "actorId", "actorName", "type", "readState", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct message conversation between two creators",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "participantAvatars": { "type": "object" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageSenderId": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "participantIds",
+        "participantNames",
+        "lastMessageText",
+        "lastMessageSenderId",
+        "lastMessageAt",
+        "createdAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Message inside a 1-on-1 direct message conversation",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "participantIds", "senderId", "senderName", "text", "createdAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Safety report submitted by a signed-in user for moderation review",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetType": {
+          "type": "string",
+          "enum": ["VIDEO", "USER", "LIVE"]
+        },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Creator profiles"
+    },
+    "/users/{userId}/following/{targetUserId}": {
+      "schema": { "$ref": "#/entities/FollowingRecord" },
+      "description": "Creators followed by userId"
+    },
+    "/users/{userId}/likedVideos/{videoId}": {
+      "schema": { "$ref": "#/entities/UserLikedVideo" },
+      "description": "Videos liked by userId"
+    },
+    "/users/{userId}/savedVideos/{videoId}": {
+      "schema": { "$ref": "#/entities/UserSavedVideo" },
+      "description": "Videos bookmarked by userId"
+    },
+    "/users/{userId}/blockedUsers/{targetUserId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Users blocked by userId"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "In-app notifications for userId"
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoPost" },
+      "description": "Published short video posts"
+    },
+    "/videos/{videoId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/VideoLike" },
+      "description": "Per-user like marker on videoId"
+    },
+    "/videos/{videoId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/VideoComment" },
+      "description": "Comments on videoId"
+    },
+    "/liveStreams/{streamId}": {
+      "schema": { "$ref": "#/entities/LiveStream" },
+      "description": "Active and ended live broadcast rooms"
+    },
+    "/liveStreams/{streamId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LiveMessage" },
+      "description": "Real-time chat messages inside streamId"
+    },
+    "/liveStreams/{streamId}/viewers/{userId}": {
+      "schema": { "$ref": "#/entities/LiveViewer" },
+      "description": "Active viewer presence records for streamId"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Direct message conversations"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Messages inside conversationId"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "User-submitted safety reports"
+    }
+  }
+}
